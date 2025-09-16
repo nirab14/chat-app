@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My Chat</title>
+
+  <!-- Google Material Icons -->
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+    }
+
+    #search-container {
+      margin-bottom: 10px;
+    }
+
+    #chats {
+      border: 1px solid #ccc;
+      min-height: 200px;
+      max-height: 400px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 10px;
+      padding: 10px;
+    }
+
+    .chat-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f9f9f9;
+      margin: 5px 0;
+      padding: 8px;
+      border-radius: 6px;
+    }
+
+    .chat-text {
+      flex: 1;
+    }
+
+    .chat-actions button {
+      margin-left: 5px;
+      border: none;
+      cursor: pointer;
+      padding: 5px 8px;
+      border-radius: 4px;
+    }
+
+    .edit-btn {
+      background: #ffd54f;
+    }
+
+    .delete-btn {
+      background: #ef5350;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+  <!-- Search -->
+  <div id="search-container">
+    <input type="text" id="search" placeholder="Search messages">
+    <button id="search-btn">Search</button>
+    <button id="clear-btn">Clear</button>
+  </div>
+
+  <!-- Chats -->
+  <div id="chats"></div>
+
+  <!-- Input -->
+  <label for="user-name">Name</label>
+  <input type="text" id="user-name" placeholder="Name">
+
+  <label for="user-text">Message</label>
+  <input type="text" id="user-text" placeholder="Message">
+
+  <button id="btn">Send</button>
+
+  <!-- Firebase (Modular SDK) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, getDocs,
+      updateDoc, deleteDoc, doc, query, orderBy, where
+    } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
+
+    // ✅ Your Firebase config
+    const firebaseConfig = {
+      apiKey: "AIzaSyBvh-88EwK3nNryR3ygyStOhY-7ug2gnKE",
+      authDomain: "schwarzer-37c47.firebaseapp.com",
+      databaseURL: "https://schwarzer-37c47-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "schwarzer-37c47",
+      storageBucket: "schwarzer-37c47.firebasestorage.app",
+      messagingSenderId: "904294577815",
+      appId: "1:904294577815:web:fbd394947e0d9dccc19bd2",
+      measurementId: "G-JSJ5NBVGL4"
+    };
+
+    // ✅ Initialize Firebase + Firestore
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let editDocId = null; // used for updating messages
+
+    // ✅ Render chats
+    async function getMsg() {
+      const chatsRef = collection(db, "mz-chat");
+      const q = query(chatsRef, orderBy("createdAt", "asc"));
+      const snap = await getDocs(q);
+
+      const chatContainer = document.getElementById("chats");
+      chatContainer.innerHTML = "";
+
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        const div = document.createElement("div");
+        div.className = "chat-item";
+
+        const p = document.createElement("p");
+        p.className = "chat-text";
+        p.innerText = `${data.name}: ${data.text}`;
+
+        const actions = document.createElement("div");
+        actions.className = "chat-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "edit-btn";
+        editBtn.innerText = "Edit";
+        editBtn.onclick = () => {
+          document.getElementById("user-name").value = data.name;
+          document.getElementById("user-text").value = data.text;
+          editDocId = docSnap.id;
+        };
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.className = "delete-btn";
+        deleteBtn.innerText = "Delete";
+        deleteBtn.onclick = async () => {
+          await deleteDoc(doc(db, "mz-chat", docSnap.id));
+          getMsg();
+        };
+
+        actions.appendChild(editBtn);
+        actions.appendChild(deleteBtn);
+        div.appendChild(p);
+        div.appendChild(actions);
+
+        chatContainer.appendChild(div);
+      });
+    }
+
+    // ✅ Add or Update message
+    document.getElementById("btn").addEventListener("click", async () => {
+      const name = document.getElementById("user-name").value || "Guest";
+      const text = document.getElementById("user-text").value;
+
+      if (!text) return;
+
+      if (editDocId) {
+        const docRef = doc(db, "mz-chat", editDocId);
+        await updateDoc(docRef, { name, text });
+        editDocId = null;
+      } else {
+        await addDoc(collection(db, "mz-chat"), {
+          name,
+          text,
+          createdAt: new Date()
+        });
+      }
+
+      document.getElementById("user-name").value = "";
+      document.getElementById("user-text").value = "";
+      getMsg();
+    });
+
+    // ✅ Search
+    document.getElementById("search-btn").addEventListener("click", async () => {
+      const searchValue = document.getElementById("search").value.toLowerCase();
+      if (!searchValue) return;
+
+      const chatsRef = collection(db, "mz-chat");
+      const q = query(chatsRef, where("text", ">=", searchValue), where("text", "<=", searchValue + "\uf8ff"));
+      const snap = await getDocs(q);
+
+      const chatContainer = document.getElementById("chats");
+      chatContainer.innerHTML = "";
+
+      if (snap.empty) {
+        chatContainer.innerHTML = "<p>No Message Found!</p>";
+        return;
+      }
+
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        const p = document.createElement("p");
+        p.innerText = `${data.name}: ${data.text}`;
+        chatContainer.appendChild(p);
+      });
+    });
+
+    // ✅ Clear search
+    document.getElementById("clear-btn").addEventListener("click", () => {
+      document.getElementById("search").value = "";
+      getMsg();
+    });
+
+    // Load chats on start
+    getMsg();
+  </script>
+</body>
+</html>
